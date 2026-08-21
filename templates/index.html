@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spam Email Detector - KNN Classifier</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo-group">
+        <div class="icon-badge">🛡️</div>
+        <div>
+          <h1>Email Spam Shield</h1>
+          <p class="subtitle">Intelligent Spam Detection powered by <strong>K-Nearest Neighbors (KNN)</strong> & <strong>TF-IDF</strong></p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge badge-tech">KNN Classifier</span>
+        <span class="badge badge-tech">Cosine Metric</span>
+        <span class="badge badge-tech">TF-IDF Vectorizer</span>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-content">
+      <!-- Left Column: Input Form & Sample Presets -->
+      <section class="card input-card">
+        <div class="card-header">
+          <div class="title-with-icon">
+            <span class="card-icon">✉️</span>
+            <h2>Analyze Email</h2>
+          </div>
+          <span class="helper-text">Enter text or choose a test preset</span>
+        </div>
+
+        <!-- Presets -->
+        <div class="preset-section">
+          <span class="preset-label">Quick Test Presets:</span>
+          <div class="preset-buttons">
+            <button type="button" class="btn-preset" data-type="spam-phishing">🎣 Phishing Alert</button>
+            <button type="button" class="btn-preset" data-type="spam-prize">🎁 Lottery Winner</button>
+            <button type="button" class="btn-preset" data-type="spam-crypto">💰 Crypto Offer</button>
+            <button type="button" class="btn-preset" data-type="ham-meeting">📅 Team Meeting</button>
+            <button type="button" class="btn-preset" data-type="ham-order">📦 Delivery Update</button>
+          </div>
+        </div>
+
+        <!-- Email Input -->
+        <div class="form-group">
+          <label for="emailText">Email Subject & Body Content:</label>
+          <textarea id="emailText" rows="7" placeholder="Paste or type email text here to test if it's Spam or Legitimate (Ham)..."></textarea>
+        </div>
+
+        <!-- KNN Parameters -->
+        <div class="param-row">
+          <div class="k-control">
+            <label for="kValue">K Neighbors: <span id="kDisplay" class="k-num">5</span></label>
+            <input type="range" id="kValue" min="1" max="15" value="5" step="1">
+          </div>
+          <div class="action-buttons">
+            <button type="button" id="btnClear" class="btn btn-secondary">Clear</button>
+            <button type="button" id="btnAnalyze" class="btn btn-primary">
+              <span class="btn-text">Detect Spam</span>
+              <span class="spinner hidden" id="spinner"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Results Section -->
+      <section class="card result-card" id="resultCard">
+        <div class="card-header">
+          <div class="title-with-icon">
+            <span class="card-icon">📊</span>
+            <h2>Detection Analysis</h2>
+          </div>
+          <span id="modelStatus" class="status-indicator ready">● Model Ready</span>
+        </div>
+
+        <!-- Placeholder state -->
+        <div class="placeholder-state" id="placeholderState">
+          <div class="placeholder-icon">🔍</div>
+          <h3>Awaiting Email Input</h3>
+          <p>Type an email or pick a preset on the left, then click <strong>Detect Spam</strong> to inspect predictions and nearest neighbor distances.</p>
+        </div>
+
+        <!-- Result Content (Hidden until analysis) -->
+        <div class="result-content hidden" id="resultContent">
+          <!-- Verdict Banner -->
+          <div class="verdict-banner" id="verdictBanner">
+            <div class="verdict-icon" id="verdictIcon">🚨</div>
+            <div class="verdict-details">
+              <h3 id="verdictTitle">SPAM DETECTED</h3>
+              <p id="verdictDesc">This message matches high-risk spam patterns.</p>
+            </div>
+            <div class="confidence-badge" id="confidenceBadge">
+              <span class="conf-label">Confidence</span>
+              <span class="conf-val" id="confidenceVal">98.5%</span>
+            </div>
+          </div>
+
+          <!-- Probability Bars -->
+          <div class="prob-section">
+            <div class="prob-row">
+              <span class="prob-name">🚨 Spam Probability</span>
+              <span class="prob-pct" id="spamProbText">0%</span>
+            </div>
+            <div class="progress-bar-track">
+              <div class="progress-bar-fill spam-fill" id="spamProbBar" style="width: 0%;"></div>
+            </div>
+
+            <div class="prob-row mt-3">
+              <span class="prob-name">✅ Legitimate (Ham) Probability</span>
+              <span class="prob-pct" id="hamProbText">0%</span>
+            </div>
+            <div class="progress-bar-track">
+              <div class="progress-bar-fill ham-fill" id="hamProbBar" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Keywords Highlighted -->
+          <div class="keywords-section">
+            <h4>Top Informative Keywords (TF-IDF):</h4>
+            <div class="keyword-tags" id="keywordTags">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- Nearest Neighbors Accordion/List -->
+          <div class="neighbors-section">
+            <h4>KNN Explainability: Top <span id="kNeighborsCount">5</span> Nearest Training Emails</h4>
+            <p class="section-subtext">The KNN algorithm finds the closest vectors in the cosine similarity space:</p>
+            <div class="neighbor-list" id="neighborList">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Model Stats & Visualizations Section -->
+    <section class="card model-stats-card">
+      <div class="card-header">
+        <div class="title-with-icon">
+          <span class="card-icon">📈</span>
+          <h2>Model Performance & Evaluation Charts</h2>
+        </div>
+      </div>
+      
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>Confusion Matrix Heatmap</h3>
+          <img src="/reports/confusion_matrix.png" alt="Confusion Matrix Heatmap" class="chart-img" onerror="this.src='https://via.placeholder.com/500x350?text=Run+train.py+to+generate+charts'">
+        </div>
+        <div class="chart-box">
+          <h3>Hyperparameter Tuning (K vs F1/Accuracy)</h3>
+          <img src="/reports/k_tuning_curve.png" alt="Optimal K Tuning Curve" class="chart-img" onerror="this.src='https://via.placeholder.com/500x350?text=Run+train.py+to+generate+charts'">
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>Spam Email Classification Project &bull; Powered by Python, Scikit-Learn, and Flask &bull; K-Nearest Neighbors Algorithm</p>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
