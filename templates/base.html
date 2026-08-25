@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Spam Shield - KNN Email Detector{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- Main Navigation Bar -->
+    <header class="header-nav">
+      <div class="nav-left">
+        <a href="/" class="brand-link">
+          <div class="brand-icon">🛡️</div>
+          <div>
+            <span class="brand-title">Email Spam Shield</span>
+            <span class="brand-badge">KNN ML v2.0</span>
+          </div>
+        </a>
+      </div>
+
+      <nav class="nav-center">
+        <a href="/" class="nav-item {% if active_page == 'detector' %}active{% endif %}">
+          <span class="nav-icon">🔍</span>
+          <span>Detector</span>
+        </a>
+        <a href="/history" class="nav-item {% if active_page == 'history' %}active{% endif %}">
+          <span class="nav-icon">📜</span>
+          <span>History & Search</span>
+        </a>
+        {% if session.get('user_id') %}
+        <a href="/profile" class="nav-item {% if active_page == 'profile' %}active{% endif %}">
+          <span class="nav-icon">👤</span>
+          <span>Profile</span>
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="nav-right">
+        {% if session.get('user_id') %}
+          <div class="user-pill">
+            <span class="user-avatar">{{ (session.get('username') or 'U')[:1]|upper }}</span>
+            <span class="user-name">{{ session.get('username') or 'User' }}</span>
+          </div>
+          <a href="/logout" class="btn btn-sm btn-outline">Logout</a>
+        {% else %}
+          <a href="/login" class="btn btn-sm btn-outline">Login</a>
+          <a href="/register" class="btn btn-sm btn-primary">Register</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- Flash Notifications / Alerts -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-container">
+          {% for category, msg in messages %}
+            <div class="flash-alert flash-{{ category }}">
+              <span class="flash-icon">
+                {% if category == 'success' %}✅{% elif category == 'danger' or category == 'error' %}⚠️{% else %}ℹ️{% endif %}
+              </span>
+              <span>{{ msg }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <!-- Page Content Block -->
+    {% block content %}{% endblock %}
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>Spam Email Detection System &bull; Machine Learning with KNN & TF-IDF &bull; Secure User & History Management</p>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

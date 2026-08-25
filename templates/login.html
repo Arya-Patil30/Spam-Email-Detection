@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set active_page = "login" %}
+
+{% block title %}Sign In - Spam Shield{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="card auth-card">
+    <div class="auth-header">
+      <div class="auth-icon">🔐</div>
+      <h2>Welcome Back</h2>
+      <p class="subtitle">Log in to view your scan history and personalized profile</p>
+    </div>
+
+    <form method="POST" action="/login" class="auth-form">
+      <div class="form-group">
+        <label for="username">Username or Email Address:</label>
+        <input type="text" id="username" name="username" class="form-input" placeholder="e.g. arya or user@example.com" required autofocus>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password:</label>
+        <input type="password" id="password" name="password" class="form-input" placeholder="••••••••" required>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Sign In &rarr;</button>
+    </form>
+
+    <div class="auth-footer">
+      <p>Don't have an account? <a href="/register" class="auth-link">Create an account</a></p>
+      <p class="mt-2"><a href="/" class="guest-link">&larr; Or continue as Guest</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}

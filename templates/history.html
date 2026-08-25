@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% set active_page = "history" %}
+
+{% block title %}Email Scan History & Search - Spam Shield{% endblock %}
+
+{% block content %}
+<div class="history-page-wrapper">
+  <!-- Stats Header -->
+  <section class="stats-overview-grid">
+    <div class="stat-card">
+      <div class="stat-icon bg-blue">📊</div>
+      <div class="stat-info">
+        <span class="stat-label">Total Emails Scanned</span>
+        <h3 class="stat-number" id="statTotal">{{ stats.total_scans }}</h3>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-red">🚨</div>
+      <div class="stat-info">
+        <span class="stat-label">Spam Blocked</span>
+        <h3 class="stat-number" id="statSpam">{{ stats.spam_count }}</h3>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-green">✅</div>
+      <div class="stat-info">
+        <span class="stat-label">Legitimate (Ham)</span>
+        <h3 class="stat-number" id="statHam">{{ stats.ham_count }}</h3>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-purple">🎯</div>
+      <div class="stat-info">
+        <span class="stat-label">Spam Detection Rate</span>
+        <h3 class="stat-number" id="statRate">{{ stats.spam_ratio_pct }}%</h3>
+      </div>
+    </div>
+  </section>
+
+  <!-- History & Search Card -->
+  <section class="card history-main-card">
+    <div class="history-toolbar">
+      <div class="search-bar-wrapper">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="historySearchInput" placeholder="Search past scanned emails by text, subject, or keyword..." autocomplete="off">
+        <button type="button" id="btnClearSearch" class="btn-clear-search hidden">&times;</button>
+      </div>
+
+      <div class="filter-pills">
+        <button type="button" class="pill-btn active" data-filter="all">All ({{ stats.total_scans }})</button>
+        <button type="button" class="pill-btn pill-spam" data-filter="spam">🚨 Spam ({{ stats.spam_count }})</button>
+        <button type="button" class="pill-btn pill-ham" data-filter="ham">✅ Ham ({{ stats.ham_count }})</button>
+      </div>
+
+      <button type="button" id="btnClearAllHistory" class="btn btn-sm btn-danger-outline">
+        <span>🗑️ Clear History</span>
+      </button>
+    </div>
+
+    <!-- History Results List -->
+    <div class="history-list" id="historyListContainer">
+      {% if history_items %}
+        {% for item in history_items %}
+          <div class="history-row {% if item.is_spam %}row-spam{% else %}row-ham{% endif %}" data-id="{{ item.id }}" data-spam="{{ item.is_spam }}">
+            <div class="history-col-verdict">
+              <span class="badge {% if item.is_spam %}badge-spam{% else %}badge-ham{% endif %}">
+                {% if item.is_spam %}🚨 SPAM{% else %}✅ HAM{% endif %}
+              </span>
+              <span class="history-conf">{{ (item.confidence_pct|default(0)|float)|round(1) }}% Conf</span>
+            </div>
+
+            <div class="history-col-content">
+              <div class="history-item-header">
+                <h4 class="history-subject">{{ item.subject or 'Email Message' }}</h4>
+                <span class="history-date">{{ item.created_at }}</span>
+              </div>
+              <p class="history-snippet">{{ item.preview }}</p>
+              
+              {% if item.keywords %}
+                <div class="history-tags">
+                  {% for kw in item.keywords[:4] %}
+                    <span class="kw-tag-sm">{{ kw.word }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+
+            <div class="history-col-actions">
+              <button type="button" class="btn-icon btn-view-full" data-text="{{ item.email_text }}" title="View Full Email">👁️</button>
+              <button type="button" class="btn-icon btn-delete-row" data-id="{{ item.id }}" title="Delete Entry">🗑️</button>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state" id="emptyHistoryState">
+          <div class="empty-icon">📂</div>
+          <h3>No Scans Found</h3>
+          <p>No email scans have been recorded yet or no scans match your search query.</p>
+          <a href="/" class="btn btn-primary mt-2">Scan New Email &rarr;</a>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<!-- Modal for Viewing Full Email Text -->
+<div class="modal-overlay hidden" id="emailModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Email Content Details</h3>
+      <button type="button" class="modal-close" id="btnModalClose">&times;</button>
+    </div>
+    <div class="modal-body">
+      <pre id="modalEmailText" class="modal-email-pre"></pre>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" id="btnModalClose2">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

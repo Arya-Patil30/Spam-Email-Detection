@@ -1,18 +1,18 @@
 """
-Explainable KNN Module
+Explainable KNN Module with Hybrid Domain Calibration
 Provides nearest neighbors retrieval, similarity score computation,
-and spam keyword attribution for input emails.
+spam keyword attribution, and OTP / security heuristic verification.
 """
 
 from typing import List, Dict, Any
 import numpy as np
-from src.preprocessing import clean_text
+from src.preprocessing import clean_text, detect_domain_heuristics
 
 
 class KNNExplainer:
     """
-    Inspector class to explain KNN predictions by retrieving the closest
-    training examples and evaluating keyword influences.
+    Inspector class to explain KNN predictions by retrieving closest
+    training examples and evaluating keyword influences with domain heuristics.
     """
 
     def __init__(self, model, vectorizer, train_texts: List[str], train_labels: List[str]):
@@ -24,29 +24,48 @@ class KNNExplainer:
 
     def explain_prediction(self, raw_text: str, k: int = 5) -> Dict[str, Any]:
         """
-        Explains the KNN classification for a given raw email text.
+        Explains the classification for a given raw email/message text.
+        Combines KNN vector space nearest-neighbor scoring with domain calibration
+        for OTPs and phishing detection.
         """
         cleaned = clean_text(raw_text)
         if not cleaned:
             return {
                 "prediction": "ham",
                 "is_spam": False,
-                "confidence": 0.5,
-                "spam_probability": 0.0,
-                "ham_probability": 1.0,
+                "confidence_pct": 50.0,
+                "spam_probability_pct": 0.0,
+                "ham_probability_pct": 100.0,
                 "cleaned_text": "",
                 "keywords": [],
-                "neighbors": []
+                "neighbors": [],
+                "is_otp_verified": False
             }
 
         vec = self.vectorizer.transform([cleaned])
         
-        # Get probabilities
+        # Base KNN model probabilities
         probabilities = self.model.predict_proba(vec)[0]
-        # Classes are [0, 1] -> [ham, spam]
+        # Classes: 0 -> ham, 1 -> spam
         ham_prob = float(probabilities[0])
         spam_prob = float(probabilities[1])
-        is_spam = bool(spam_prob >= 0.5)
+
+        # Domain heuristic check
+        is_legit_otp, is_high_risk_scam = detect_domain_heuristics(raw_text)
+
+        if is_legit_otp:
+            # Genuine OTP / Transactional notification
+            spam_prob = min(spam_prob * 0.1, 0.05)
+            ham_prob = 1.0 - spam_prob
+            is_spam = False
+        elif is_high_risk_scam:
+            # High-confidence scam hook
+            spam_prob = max(spam_prob, 0.92)
+            ham_prob = 1.0 - spam_prob
+            is_spam = True
+        else:
+            is_spam = bool(spam_prob >= 0.5)
+
         prediction_label = "spam" if is_spam else "ham"
         confidence = float(max(ham_prob, spam_prob))
 
@@ -58,7 +77,6 @@ class KNNExplainer:
 
         neighbors_data = []
         for dist, idx in zip(distances, indices):
-            # For cosine distance, similarity is 1 - distance
             similarity = max(0.0, 1.0 - float(dist))
             label = self.train_labels[idx]
             original_text = self.train_texts[idx]
@@ -79,8 +97,23 @@ class KNNExplainer:
 
         top_keywords = []
         for kidx in sorted_keyword_indices[:8]:
+            word = self.feature_names[kidx]
+            # Replace special tokens with human-friendly descriptions
+            display_word = word
+            if word == 'token_auth_otp':
+                display_word = 'OTP / Auth Code'
+            elif word == 'token_security_alert':
+                display_word = 'Security Warning'
+            elif word == 'token_valid_time':
+                display_word = 'Validity Expiry'
+            elif word == 'token_suspicious_url':
+                display_word = 'Suspicious URL'
+            elif word == 'token_bank_alert':
+                display_word = 'Bank Notification'
+
             top_keywords.append({
-                "word": self.feature_names[kidx],
+                "word": display_word,
+                "raw_token": word,
                 "tfidf_weight": round(float(vec_array[kidx]), 4)
             })
 
@@ -92,5 +125,6 @@ class KNNExplainer:
             "ham_probability_pct": round(ham_prob * 100, 2),
             "cleaned_text": cleaned,
             "keywords": top_keywords,
-            "neighbors": neighbors_data
+            "neighbors": neighbors_data,
+            "is_otp_verified": is_legit_otp
         }

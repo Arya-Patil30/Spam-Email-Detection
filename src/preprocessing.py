@@ -1,11 +1,12 @@
 """
-Text Preprocessing and Feature Extraction Pipeline
-Handles text normalization, tokenization, stopword removal, stemming, and TF-IDF vectorization.
+Enhanced Text Preprocessing and Feature Extraction Pipeline
+Handles text normalization, domain-aware tokenization (OTP/2FA vs Spam patterns),
+tokenization, stopword removal, stemming, and TF-IDF vectorization.
 """
 
 import re
 import string
-from typing import List, Optional
+from typing import List, Optional, Tuple
 import nltk
 from nltk.corpus import stopwords
 from nltk.stem import PorterStemmer
@@ -46,44 +47,86 @@ def _get_stopwords() -> set:
 STOPWORDS = _get_stopwords()
 
 
+def detect_domain_heuristics(text: str) -> Tuple[bool, bool]:
+    """
+    Evaluates fast rule-based domain markers:
+    - is_legit_otp: True if genuine OTP/2FA verification markers are present without scam hooks.
+    - is_high_risk_scam: True if high-confidence scam markers are present.
+    """
+    lower = text.lower()
+    
+    # Legit OTP / Auth markers
+    otp_patterns = [
+        r'\b(otp|one[\s-]time[\s-]password|verification\s+code|security\s+code|auth\s+code|login\s+code|2fa\s+code)\b',
+        r'\b(is\s+your\s+(otp|code)|use\s+code\s+\d+|your\s+(login|verification)\s+code\s+is)\b',
+        r'\b(valid\s+for\s+\d+\s+(min|minute|minutes|sec|seconds))\b',
+        r'\b(do\s+not\s+share\s+(this\s+)?(otp|code|password|secret))\b',
+        r'\b(never\s+share\s+your\s+otp)\b'
+    ]
+    has_otp = any(re.search(pat, lower) for pat in otp_patterns)
+
+    # High-risk scam and bulk marketing/promotional spam hooks
+    scam_patterns = [
+        r'\b(won\s+(\$|usd|inr|gbp)?\s*[\d,]+|lottery\s+winner|claim\s+(your\s+)?(prize|reward|cash|voucher))\b',
+        r'\b(prince\s+[a-z]+|transfer\s+\$[\d,]+\s+million|unclaimed\s+inheritance)\b',
+        r'\b(crypto\s+doubl|invest\s+\$\d+\s+earn\s+\$\d+|bitcoin\s+trading\s+bot)\b',
+        r'\b(account\s+(has\s+been\s+|is\s+|was\s+)?(suspended|limited|locked|restricted|compromised|disabled|terminated))\b',
+        r'\b(action\s+required|verify\s+(your\s+)?(identity|account|password|card|details))\b',
+        r'\b(call\s+1-800[0-9\-]+\s+microsoft\s+support)\b',
+        r'\b(sponsor\s+this\s+newsletter|together\s+with\s+[a-z]+|from\s+our\s+partner|author\s+payment\s+program)\b',
+        r'\b(unsubscribe\s+from\s+all\s+email|manage\s+your\s+preferences.*unsubscribe)\b',
+        r'https?://(?:[0-9]{1,3}\.){3}[0-9]{1,3}',
+        r'https?://\S+\.(?:xyz|top|work|click|loan|gq|cf|tk)\b'
+    ]
+    has_scam = any(re.search(pat, lower) for pat in scam_patterns)
+
+    return (has_otp and not has_scam), has_scam
+
+
 def clean_text(text: str, apply_stemming: bool = True) -> str:
     """
-    Cleans raw email/message text:
-    1. Converts to lowercase.
-    2. Replaces URLs with special token or removes them.
-    3. Normalizes email addresses, phone numbers, currency symbols ($/£/€).
-    4. Removes punctuation and numeric noise.
-    5. Removes common stopwords.
-    6. Applies Porter stemming to reduce words to their base roots.
+    Enhanced text cleaner with domain-aware pattern normalization:
+    1. Preserves and normalizes OTP / 2FA tokens (`token_auth_otp`, `token_security_alert`).
+    2. Identifies suspicious phishing URLs vs clean URLs.
+    3. Normalizes email addresses, currency symbols, and numeric tokens.
+    4. Applies stopword filtering and Porter stemming.
     """
     if not isinstance(text, str):
         return ""
 
-    # Convert to lowercase
     text = text.lower()
 
-    # Normalize URLs
+    # 1. Normalize Domain-Aware OTP & Security Tokens
+    text = re.sub(r'\b(one[\s-]time[\s-]password|verification\s+code|security\s+code|auth\s+code|login\s+code|2fa\s+code|confirmation\s+code)\b', ' token_auth_otp ', text)
+    text = re.sub(r'\b(otp)\b', ' token_auth_otp ', text)
+    text = re.sub(r'\b(valid\s+for\s+\d+\s+(min|minute|minutes|sec|seconds))\b', ' token_valid_time ', text)
+    text = re.sub(r'\b(do\s+not\s+share|never\s+share\s+your\s+otp|keep\s+it\s+confidential)\b', ' token_security_alert ', text)
+    text = re.sub(r'\b(bank\s+alert|debited\s+by|credited\s+with|transaction\s+of)\b', ' token_bank_alert ', text)
+
+    # 2. Normalize Phishing & Suspicious URLs vs Regular URLs
+    text = re.sub(r'https?://(?:[0-9]{1,3}\.){3}[0-9]{1,3}\S*', ' token_suspicious_url ', text)
+    text = re.sub(r'https?://\S+\.(?:xyz|top|work|click|loan|gq|cf|tk)\S*', ' token_suspicious_url ', text)
     text = re.sub(r'https?://\S+|www\.\S+', ' httpaddr ', text)
 
-    # Normalize Email addresses
+    # 3. Normalize Email addresses & Currencies
     text = re.sub(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b', ' emailaddr ', text)
-
-    # Normalize currency symbols to keywords
     text = re.sub(r'[\$£€¥]', ' dollar ', text)
 
-    # Normalize numbers (e.g. 1000, 50000 -> number)
+    # 4. Normalize Numbers (excluding already tokenized terms)
+    text = re.sub(r'\b\d{4,8}\b', ' authdigit ', text)
     text = re.sub(r'\b\d+\b', ' number ', text)
 
-    # Remove remaining punctuation
-    text = re.sub(r'[^a-zA-Z\s]', ' ', text)
+    # 5. Remove punctuation and clean whitespace
+    text = re.sub(r'[^a-zA-Z_\s]', ' ', text)
 
-    # Tokenize by whitespace
     tokens = text.split()
 
-    # Filter stopwords and apply stemming
     processed_tokens = []
     for token in tokens:
-        if token not in STOPWORDS and len(token) > 1:
+        if token.startswith('token_'):
+            # Keep special domain tokens intact without stemming
+            processed_tokens.append(token)
+        elif token not in STOPWORDS and len(token) > 1:
             if apply_stemming:
                 processed_tokens.append(stemmer.stem(token))
             else:
@@ -93,15 +136,11 @@ def clean_text(text: str, apply_stemming: bool = True) -> str:
 
 
 def build_tfidf_vectorizer(
-    max_features: Optional[int] = 3000,
+    max_features: Optional[int] = 5000,
     ngram_range: tuple = (1, 2),
     min_df: int = 2
 ) -> TfidfVectorizer:
-    """
-    Creates and configures a scikit-learn TfidfVectorizer.
-    - sublinear_tf=True applies sublinear scaling (1 + log(tf)) to dampen large word counts.
-    - ngram_range=(1, 2) captures unigrams ('prize') and key bigrams ('claim prize', 'urgent action').
-    """
+    """Configures high-precision TF-IDF Vectorizer with n-grams."""
     return TfidfVectorizer(
         max_features=max_features,
         ngram_range=ngram_range,

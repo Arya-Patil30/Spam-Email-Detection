@@ -1,0 +1,6 @@
+Subject: Invoice #84920 payment overdue
+Dear Customer,
+Your invoice #84920 for cloud hosting services is now overdue.
+Please review the attached statement and remit payment by Friday.
+Best regards,
+Billing Department
